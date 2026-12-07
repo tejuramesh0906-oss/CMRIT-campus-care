@@ -1,0 +1,6 @@
+{
+  "name": "CMRIT Campus Care",
+  "description": "Campus complaint and grievance management system for CMR Institute of Technology, Bengaluru, with role-based access for Students, Teachers, and Administrators.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

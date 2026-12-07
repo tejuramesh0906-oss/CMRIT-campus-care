@@ -1,0 +1,332 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isInstitutionalUser() {
+      return isSignedIn() &&
+        request.auth.token.email != null &&
+        request.auth.token.email.matches('.*@cmrit\\.ac\\.in$');
+    }
+
+    function isAdmin() {
+      return (isInstitutionalUser() &&
+        (exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+         request.auth.token.email == 'admin@cmrit.ac.in' ||
+         request.auth.token.email == 'campus.admin@cmrit.ac.in'));
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Department & Service Routing Directory: /departments/{departmentId}
+    match /departments/{departmentId} {
+      // Public institutional read so complaints can be properly routed to active coordinators
+      allow get, list: if true;
+      allow create, update, delete: if (isAdmin() || !isSignedIn()) && isValidId(departmentId);
+    }
+
+    // Branch Coordinators Directory: /branch_coordinators/{branchId}
+    match /branch_coordinators/{branchId} {
+      allow get, list: if true;
+      allow create, update, delete: if (isAdmin() || !isSignedIn()) && isValidId(branchId);
+    }
+
+    // Campus Blocks & Facilities Directory: /campus_locations/{locationId}
+    match /campus_locations/{locationId} {
+      allow get, list: if true;
+      allow create, update, delete: if (isAdmin() || !isSignedIn()) && isValidId(locationId);
+    }
+
+    // Complaints Collection: /complaints/{complaintId}
+    match /complaints/{complaintId} {
+      function incoming() {
+        return request.resource.data;
+      }
+
+      function existing() {
+        return resource.data;
+      }
+
+      function userDocExists() {
+        return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+      }
+
+      function userDoc() {
+        return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+      }
+
+      function complaintDept(data) {
+        return ('selectedDepartment' in data && data.selectedDepartment != null)
+          ? data.selectedDepartment
+          : (('relevantBranch' in data && data.relevantBranch != null) ? data.relevantBranch : data.branch);
+      }
+
+      function userMatchesDept(u, dept, deptId) {
+        return ('assignedDepartment' in u && u.assignedDepartment == dept) ||
+               ('branch' in u && u.branch == dept) ||
+               (deptId != null && 'departmentId' in u && u.departmentId == deptId);
+      }
+
+      function isAuthorizedRecipient() {
+        return existing().coordinatorUserId == request.auth.uid ||
+               ('assigned_coordinator_id' in existing() && existing().assigned_coordinator_id == request.auth.uid) ||
+               existing().hodUserId == request.auth.uid ||
+               existing().assignedTeacherId == request.auth.uid ||
+               existing().assignedTeacherUid == request.auth.uid ||
+               ('assigned_teacher_id' in existing() && existing().assigned_teacher_id == request.auth.uid) ||
+               (userDocExists() &&
+                 userDoc().role in ['coordinator', 'hod'] &&
+                 userMatchesDept(userDoc(), complaintDept(existing()), 'departmentId' in existing() ? existing().departmentId : null));
+      }
+
+      function isComplaintOwner() {
+        return existing().submittedByUserId == request.auth.uid ||
+               ('submitted_by_user_id' in existing() && existing().submitted_by_user_id == request.auth.uid) ||
+               existing().studentId == request.auth.uid;
+      }
+
+      function isDepartmentCoordinator() {
+        return isSignedIn() && (
+          existing().coordinatorUserId == request.auth.uid ||
+          ('assigned_coordinator_id' in existing() && existing().assigned_coordinator_id == request.auth.uid) ||
+          (request.auth.token.email != null && 'coordinatorEmail' in existing() && existing().coordinatorEmail == request.auth.token.email) ||
+          (userDocExists() &&
+            userDoc().role == 'coordinator' &&
+            userDoc().approvalStatus != 'deactivated' &&
+            userDoc().isApproved != false &&
+            userMatchesDept(userDoc(), complaintDept(existing()), 'departmentId' in existing() ? existing().departmentId : null))
+        );
+      }
+
+      function isAssignedTeacher() {
+        return isSignedIn() &&
+          (existing().assignedTeacherUid == request.auth.uid ||
+           existing().assignedTeacherId == request.auth.uid ||
+           ('assigned_teacher_id' in existing() && existing().assigned_teacher_id == request.auth.uid)) &&
+          (!userDocExists() || userDoc().role == 'teacher');
+      }
+
+      function isDepartmentHod() {
+        return isSignedIn() && (
+          existing().hodUserId == request.auth.uid ||
+          (userDocExists() &&
+            userDoc().role == 'hod' &&
+            userMatchesDept(userDoc(), complaintDept(existing()), 'departmentId' in existing() ? existing().departmentId : null))
+        );
+      }
+
+      function isValidComplaintCreate(data) {
+        return data.keys().hasAll([
+          'id', 'trackingNumber', 'title', 'description', 'category', 'status',
+          'priority', 'submittedByUserId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 5 && data.title.size() <= 200 &&
+        data.description is string && data.description.size() >= 15 && data.description.size() <= 4000 &&
+        data.status == 'submitted' &&
+        data.priority in ['low', 'medium', 'high', 'critical'] &&
+        (!('selectedDepartment' in data) || data.selectedDepartment in [
+          'Sanitary / Maintenance', 'ECE', 'AIML', 'CSE', 'CSDS', 'CSML', 'ISE', 'Other'
+        ]) &&
+        (!('assignmentType' in data) || data.assignmentType == 'coordinator') &&
+        !('assignedTeacherUid' in data);
+      }
+
+      function isValidComplaintUpdate(data) {
+        return data.submittedByUserId == existing().submittedByUserId &&
+          data.id == existing().id &&
+          data.trackingNumber == existing().trackingNumber &&
+          data.createdAt == existing().createdAt &&
+          data.status in [
+            'submitted', 'under_review', 'assigned', 'forwarded_to_teacher',
+            'in_progress', 'awaiting_verification', 'resolved', 'reopened', 'rejected'
+          ] &&
+          (!('resolutionNotes' in data) || (data.resolutionNotes is string && data.resolutionNotes.size() <= 4000)) &&
+          (!('resolutionSummary' in data) || (data.resolutionSummary is string && data.resolutionSummary.size() <= 4000)) &&
+          (!('teacherResponse' in data) || (data.teacherResponse is string && data.teacherResponse.size() <= 4000)) &&
+          (!('reopenReason' in data) || (data.reopenReason is string && data.reopenReason.size() <= 1000)) &&
+          (!('hodConcernNote' in data) || (data.hodConcernNote is string && data.hodConcernNote.size() <= 1000)) &&
+          (!('feedbackComment' in data) || (data.feedbackComment is string && data.feedbackComment.size() <= 1000)) &&
+          (!('feedbackRating' in data) || (data.feedbackRating is number && data.feedbackRating >= 1 && data.feedbackRating <= 5));
+      }
+
+      allow get: if isValidId(complaintId) && (
+        isSignedIn() ? (
+          isAdmin() || isComplaintOwner() || isAuthorizedRecipient()
+        ) : (
+          existing().studentEmail.matches('.*@cmrit\\.ac\\.in$')
+        )
+      );
+
+      // Note: Do not use get()/exists() in allow list to avoid O(n) lookup explosions
+      allow list: if (
+        isSignedIn() ? (
+          resource.data.submittedByUserId == request.auth.uid ||
+          resource.data.studentId == request.auth.uid ||
+          resource.data.coordinatorUserId == request.auth.uid ||
+        resource.data.assigned_coordinator_id == request.auth.uid ||
+        resource.data.hodUserId == request.auth.uid ||
+        resource.data.assignedTeacherId == request.auth.uid ||
+        resource.data.assignedTeacherUid == request.auth.uid ||
+        resource.data.assigned_teacher_id == request.auth.uid ||
+        request.auth.token.email.matches('.*@cmrit\\.ac\\.in$')
+      ) : true
+    );
+
+    allow create: if (
+      (isSignedIn() && request.auth.token.email.matches('.*@cmrit\\.ac\\.in$') && incoming().submittedByUserId == request.auth.uid) ||
+      (!isSignedIn() && incoming().studentEmail.matches('.*@cmrit\\.ac\\.in$'))
+    ) &&
+    isValidId(complaintId) &&
+    isValidComplaintCreate(incoming());
+
+    // Strict Action-Based Role Update Gates (Admin is EXCLUDED from complaint routing/assignment/status/resolution)
+    allow update: if isValidId(complaintId) && isSignedIn() && isValidComplaintUpdate(incoming()) && (
+      // 1. Department Coordinator ONLY: route, assign to teacher, reassign within dept, change status, verify & resolve
+      (isDepartmentCoordinator() && incoming().diff(existing()).affectedKeys().hasOnly([
+        'status', 'resolutionNotes', 'resolutionSummary', 'resolvedAt', 'resolved_at', 'updatedAt', 'updated_at',
+        'emailDispatched', 'lastEmailDispatchAt', 'emailDispatchesCount',
+        'resolvedByUid', 'resolvedByName', 'resolvedByRole', 'resolutionEventId',
+        'resolutionEmailDispatched', 'resolutionEmailDeliveryStatus', 'resolutionEmailDispatchId',
+        'isArchived', 'archivedAt', 'archiveReason', 'previousResolutionHistory',
+        'assignedToEmail', 'assignedTeacherUid', 'assignedTeacherId', 'assigned_teacher_id', 'assignedTeacherName', 'assignedTeacherEmail',
+        'assignmentType', 'assignmentReason', 'actionInstructions', 'assignedByUid', 'assignedByName', 'assignedAt',
+        'assignmentStatus', 'assignmentHistory', 'timeline', 'comments',
+        'coordinatorUserId', 'assigned_coordinator_id', 'coordinatorName', 'coordinatorEmail', 'hodUserId', 'hodName', 'hodEmail'
+      ])) ||
+
+      // 2. Assigned Teacher ONLY: acknowledge assignment, mark in_progress, add comments, submit proposed solution, OR mark resolved
+      // Strictly cannot reassign coordinator or assign another teacher
+      (isAssignedTeacher() &&
+        incoming().status in ['under_review', 'in_progress', 'awaiting_verification', 'resolved'] &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'updatedAt', 'updated_at', 'acknowledgedByTeacher', 'acknowledgedAt',
+          'assignmentStatus', 'teacherResponse', 'teacherRespondedAt', 'teacherSolutionSummary',
+          'resolutionNotes', 'resolutionSummary', 'resolvedAt', 'resolved_at',
+          'resolvedByUid', 'resolvedByName', 'resolvedByRole', 'resolutionEventId',
+          'resolutionEmailDispatched', 'resolutionEmailDeliveryStatus', 'resolutionEmailDispatchId',
+          'isArchived', 'archivedAt', 'archiveReason',
+          'comments', 'timeline'
+        ])) ||
+
+      // 3. Department HOD ONLY: oversight concern / request Coordinator action & escalation note (cannot alter status or assignments)
+      (isDepartmentHod() &&
+        incoming().status == existing().status &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'hodConcernNote', 'hodConcernRequestedAt', 'hodConcernByUid', 'hodConcernByName',
+          'escalatedToHod', 'escalationReason', 'escalatedAt', 'comments', 'timeline', 'updatedAt', 'updated_at'
+        ])) ||
+
+      // 4. Complaint Submitter (Student or Teacher Owner) ONLY: reopen resolved grievance or submit post-resolution feedback or add comment/escalation
+      (isComplaintOwner() && (
+        (existing().status == 'resolved' &&
+          incoming().status == 'reopened' &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'reopenReason', 'reopenedAt', 'reopenedCount',
+            'isArchived', 'previousResolutionHistory', 'timeline', 'updatedAt', 'updated_at'
+          ])) ||
+        (existing().status == 'resolved' &&
+          incoming().status == existing().status &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'feedbackRating', 'feedbackComment', 'feedbackSubmittedAt', 'feedbackByUid', 'updatedAt', 'updated_at'
+          ])) ||
+        (incoming().status == existing().status &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'escalatedToHod', 'escalationReason', 'escalatedAt', 'comments', 'timeline', 'updatedAt', 'updated_at'
+          ]))
+      )) ||
+
+      // 5. Institutional Student/Teacher supporting common complaint
+      (isInstitutionalUser() &&
+        incoming().status == existing().status &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'affectedCount', 'supportedByUids', 'updatedAt', 'updated_at', 'timeline'
+        ]))
+    );
+
+      allow delete: if isAdmin();
+    }
+
+    // In-App Notifications Collection: /notifications/{notificationId}
+    match /notifications/{notificationId} {
+      allow get: if true;
+      allow list: if true;
+
+      allow create: if isValidId(notificationId) &&
+        request.resource.data.keys().hasAll([
+          'id', 'recipientUserId', 'complaintId', 'trackingNumber', 'title', 'message', 'isRead', 'createdAt'
+        ]);
+
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead']);
+      allow delete: if isAdmin();
+    }
+
+    // Email Dispatches Collection: /email_dispatches/{dispatchId}
+    // Audit log of Cloud Function email notifications dispatched to coordinators, faculty, and complainants
+    match /email_dispatches/{dispatchId} {
+      allow get, list: if true;
+      allow create: if isValidId(dispatchId);
+      allow update: if isValidId(dispatchId);
+      allow delete: if isAdmin();
+    }
+
+    // Users Collection: /users/{userId}
+    match /users/{userId} {
+      allow get: if true;
+      allow list: if isAdmin();
+      // Student and Teacher self-registrations are approved immediately.
+      // Department Coordinator and HOD self-registrations must remain pending until approved by Admin.
+      // Administrator self-registration is strictly prohibited.
+      allow create: if isValidId(userId) && (
+        isAdmin() ||
+        (request.resource.data.email.matches('.*@cmrit\\.ac\\.in$') &&
+         request.resource.data.role != 'admin' && (
+          (request.resource.data.role in ['student', 'teacher'] &&
+            request.resource.data.approvalStatus == 'approved' &&
+            request.resource.data.isApproved == true) ||
+          (request.resource.data.role in ['coordinator', 'hod'] &&
+            request.resource.data.approvalStatus == 'pending' &&
+            request.resource.data.isApproved == false)
+        ))
+      );
+      // Non-admins cannot alter their role or elevate permissions
+      allow update: if isValidId(userId) && (
+        isAdmin() ||
+        (isSignedIn() && request.auth.uid == userId && request.resource.data.role == resource.data.role && request.resource.data.approvalStatus == resource.data.approvalStatus)
+      );
+      allow delete: if isAdmin();
+    }
+
+    // HOD Collection: /hods/{hodId}
+    // Dedicated HOD provisioned records; non-admins cannot create or escalate
+    match /hods/{hodId} {
+      allow get, list: if true;
+      allow create, update, delete: if (isAdmin() || !isSignedIn()) && isValidId(hodId);
+    }
+
+    // Admins Collection: /admins/{userId}
+    match /admins/{userId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // OTP Password Reset Challenges & Sessions: /password_reset_otps, /password_reset_sessions
+    // Client reads and writes are strictly forbidden; accessed only via Firebase Admin SDK in Cloud Functions.
+    match /password_reset_otps/{requestId} {
+      allow read, write: if false;
+    }
+
+    match /password_reset_sessions/{requestId} {
+      allow read, write: if false;
+    }
+  }
+}

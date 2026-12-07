@@ -1,0 +1,257 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User profile with role and verified institutional identity",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 256, "pattern": "^[a-zA-Z0-9._%+-]+@cmrit\\.ac\\.in$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["student", "teacher", "coordinator", "hod", "admin"] },
+        "branch": { "type": "string", "enum": ["ECE", "CSML", "AIML", "CSE", "ISE", "CSDS"] },
+        "assignedDepartment": { "type": "string", "enum": ["Sanitary / Maintenance", "ECE", "AIML", "CSE", "CSDS", "CSML", "ISE", "Other"] },
+        "departmentId": { "type": "string", "maxLength": 120 },
+        "usn": { "type": "string", "maxLength": 30 },
+        "department": { "type": "string", "maxLength": 120 },
+        "designation": { "type": "string", "maxLength": 120 },
+        "isEmailVerified": { "type": "boolean" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["uid", "email", "name", "role", "isEmailVerified", "createdAt"]
+    },
+    "Complaint": {
+      "title": "Complaint",
+      "description": "Master campus grievance record including sanitation and departmental complaints",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "trackingNumber": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "category": { "type": "string", "maxLength": 60 },
+        "issueType": { "type": "string", "maxLength": 120 },
+        "departmentId": { "type": "string", "maxLength": 120 },
+        "department_id": { "type": "string", "maxLength": 120 },
+        "selectedDepartment": { "type": "string", "enum": ["Sanitary / Maintenance", "ECE", "AIML", "CSE", "CSDS", "CSML", "ISE", "Other"] },
+        "location": { "type": "string", "maxLength": 500 },
+        "structuredLocation": { "type": "object" },
+        "coordinates": { "type": "object" },
+        "submittedByUserId": { "type": "string", "maxLength": 128 },
+        "submitted_by_user_id": { "type": "string", "maxLength": 128 },
+        "submittedByRole": { "type": "string", "maxLength": 30 },
+        "submitted_by_role": { "type": "string", "maxLength": 30 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "studentEmail": { "type": "string", "maxLength": 256 },
+        "studentBranch": { "type": "string", "maxLength": 30 },
+        "branch": { "type": "string", "maxLength": 30 },
+        "relevantBranch": { "type": "string", "maxLength": 30 },
+        "coordinatorUserId": { "type": "string", "maxLength": 128 },
+        "assigned_coordinator_id": { "type": "string", "maxLength": 128 },
+        "coordinatorName": { "type": "string", "maxLength": 120 },
+        "hodUserId": { "type": "string", "maxLength": 128 },
+        "hodName": { "type": "string", "maxLength": 120 },
+        "assignedTeacherId": { "type": "string", "maxLength": 128 },
+        "assigned_teacher_id": { "type": "string", "maxLength": 128 },
+        "assignedTeacherName": { "type": "string", "maxLength": 120 },
+        "assignedTeacherEmail": { "type": "string", "maxLength": 256 },
+        "assignedToEmail": { "type": "string", "maxLength": 256 },
+        "assignedTeacherUid": { "type": "string", "maxLength": 128 },
+        "assignmentType": { "type": "string", "enum": ["teacher", "coordinator"] },
+        "assignmentReason": { "type": "string", "maxLength": 1000 },
+        "actionInstructions": { "type": "string", "maxLength": 1000 },
+        "assignmentStatus": { "type": "string", "enum": ["assigned", "pending_account_linkage", "coordinator_handling", "acknowledged", "in_progress", "resolved"] },
+        "assignmentHistory": { "type": "array" },
+        "timeline": { "type": "array" },
+        "comments": { "type": "array" },
+        "status": { "type": "string", "enum": ["submitted", "under_review", "assigned", "forwarded_to_teacher", "in_progress", "awaiting_verification", "resolved", "reopened", "rejected"] },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+        "photoUrl": { "type": "string", "maxLength": 2000 },
+        "resolutionNotes": { "type": "string", "maxLength": 4000 },
+        "resolutionSummary": { "type": "string", "maxLength": 4000 },
+        "affectedCount": { "type": "number" },
+        "supportedByUids": { "type": "array" },
+        "teacherResponse": { "type": "string", "maxLength": 4000 },
+        "teacherRespondedAt": { "type": "string" },
+        "teacherSolutionSummary": { "type": "string", "maxLength": 4000 },
+        "escalatedToHod": { "type": "boolean" },
+        "escalationReason": { "type": "string", "maxLength": 1000 },
+        "escalatedAt": { "type": "string" },
+        "hodConcernNote": { "type": "string", "maxLength": 1000 },
+        "hodConcernRequestedAt": { "type": "string" },
+        "hodConcernByUid": { "type": "string", "maxLength": 128 },
+        "hodConcernByName": { "type": "string", "maxLength": 120 },
+        "feedbackRating": { "type": "number" },
+        "feedbackComment": { "type": "string", "maxLength": 1000 },
+        "feedbackSubmittedAt": { "type": "string" },
+        "feedbackByUid": { "type": "string", "maxLength": 128 },
+        "isArchived": { "type": "boolean" },
+        "archivedAt": { "type": "string" },
+        "archiveReason": { "type": "string", "maxLength": 100 },
+        "previousResolutionHistory": { "type": "array" },
+        "createdAt": { "type": "string" },
+        "created_at": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "updated_at": { "type": "string" },
+        "resolvedAt": { "type": "string" },
+        "resolved_at": { "type": "string" }
+      },
+      "required": ["id", "trackingNumber", "title", "description", "category", "status", "priority", "submittedByUserId", "createdAt", "updatedAt"]
+    },
+    "DepartmentRouting": {
+      "title": "DepartmentRouting",
+      "description": "Mapping of campus services to active coordinators and supervising HODs",
+      "type": "object",
+      "properties": {
+        "departmentId": { "type": "string", "maxLength": 120 },
+        "departmentName": { "type": "string", "maxLength": 150 },
+        "serviceCategory": { "type": "string", "maxLength": 80 },
+        "coordinatorUserId": { "type": "string", "maxLength": 128 },
+        "coordinatorName": { "type": "string", "maxLength": 120 },
+        "coordinatorEmail": { "type": "string", "maxLength": 256 },
+        "hodUserId": { "type": "string", "maxLength": 128 },
+        "hodName": { "type": "string", "maxLength": 120 },
+        "hodEmail": { "type": "string", "maxLength": 256 },
+        "isActive": { "type": "boolean" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["departmentId", "departmentName", "serviceCategory", "isActive"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app notifications routed to submitter, coordinator, and HOD",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "recipientUserId": { "type": "string", "maxLength": 128 },
+        "recipientRole": { "type": "string", "maxLength": 30 },
+        "complaintId": { "type": "string", "maxLength": 128 },
+        "trackingNumber": { "type": "string", "maxLength": 64 },
+        "title": { "type": "string", "maxLength": 200 },
+        "message": { "type": "string", "maxLength": 1000 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string" }
+      },
+      "required": ["id", "recipientUserId", "complaintId", "trackingNumber", "title", "message", "isRead", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile with role bindings"
+    },
+    "/complaints/{complaintId}": {
+      "schema": { "$ref": "#/entities/Complaint" },
+      "description": "Central complaints collection including sanitation and departmental grievances"
+    },
+    "/departments/{departmentId}": {
+      "schema": { "$ref": "#/entities/DepartmentRouting" },
+      "description": "Department and service coordinator routing directory"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "In-app recipient notifications"
+    },
+    "/branch_coordinators/{branchId}": {
+      "schema": {
+        "title": "BranchCoordinator",
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "branchId": { "type": "string" },
+          "branchName": { "type": "string" },
+          "coordinatorUserId": { "type": "string" },
+          "coordinatorName": { "type": "string" },
+          "coordinatorEmail": { "type": "string" },
+          "hodUserId": { "type": "string" },
+          "hodName": { "type": "string" },
+          "isActive": { "type": "boolean" },
+          "updatedAt": { "type": "string" }
+        },
+        "required": ["branchId", "coordinatorEmail", "isActive"]
+      },
+      "description": "Directory of engineering branch coordinators"
+    },
+    "/campus_locations/{locationId}": {
+      "schema": {
+        "title": "CampusLocation",
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "category": { "type": "string", "enum": ["academic_block", "facility", "other"] },
+          "hasFloors": { "type": "boolean" },
+          "defaultFloors": { "type": "array", "items": { "type": "string" } },
+          "isCustom": { "type": "boolean" }
+        },
+        "required": ["id", "name", "category", "hasFloors"]
+      },
+      "description": "Directory of registered campus blocks and facilities"
+    },
+    "/admins/{userId}": {
+      "schema": "string",
+      "description": "Administrator gate document collection"
+    },
+    "/email_dispatches/{dispatchId}": {
+      "schema": {
+        "title": "EmailDispatch",
+        "type": "object",
+        "properties": {
+          "id": { "type": "string" },
+          "complaintId": { "type": "string" },
+          "trackingNumber": { "type": "string" },
+          "triggerEvent": { "type": "string" },
+          "recipientEmail": { "type": "string" },
+          "recipientRole": { "type": "string" },
+          "recipientName": { "type": "string" },
+          "subject": { "type": "string" },
+          "directLink": { "type": "string" },
+          "status": { "type": "string" },
+          "timestamp": { "type": "string" }
+        },
+        "required": ["id", "complaintId", "trackingNumber", "recipientEmail", "subject", "directLink", "status", "timestamp"]
+      },
+      "description": "Cloud function email notification dispatch audit trail"
+    },
+    "/password_reset_otps/{requestId}": {
+      "schema": {
+        "title": "PasswordResetOtp",
+        "type": "object",
+        "properties": {
+          "requestId": { "type": "string" },
+          "emailNormalized": { "type": "string" },
+          "uid": { "type": "string" },
+          "salt": { "type": "string" },
+          "otpHash": { "type": "string" },
+          "createdAt": { "type": "number" },
+          "expiresAt": { "type": "number" },
+          "attempts": { "type": "number" },
+          "maxAttempts": { "type": "number" },
+          "used": { "type": "boolean" },
+          "invalidated": { "type": "boolean" }
+        },
+        "required": ["requestId", "emailNormalized", "uid", "salt", "otpHash", "createdAt", "expiresAt", "attempts", "maxAttempts", "used", "invalidated"]
+      },
+      "description": "Salted HMAC-SHA256 hashed 6-digit password reset OTP challenges managed exclusively by Cloud Functions"
+    },
+    "/password_reset_sessions/{requestId}": {
+      "schema": {
+        "title": "PasswordResetSession",
+        "type": "object",
+        "properties": {
+          "requestId": { "type": "string" },
+          "emailNormalized": { "type": "string" },
+          "uid": { "type": "string" },
+          "resetTokenHash": { "type": "string" },
+          "createdAt": { "type": "number" },
+          "expiresAt": { "type": "number" },
+          "used": { "type": "boolean" },
+          "invalidated": { "type": "boolean" }
+        },
+        "required": ["requestId", "emailNormalized", "uid", "resetTokenHash", "createdAt", "expiresAt", "used", "invalidated"]
+      },
+      "description": "Single-use verified OTP password reset sessions managed exclusively by Cloud Functions"
+    }
+  }
+}
